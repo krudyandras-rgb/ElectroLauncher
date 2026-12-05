@@ -15,7 +15,7 @@ use oneclient_app::{
     use_provide_link_confirm, use_provide_start_maximized, use_provide_station,
     use_settings_snapshot,
 };
-use std::cell::Cell;
+use std::{cell::Cell, path::PathBuf};
 use tokio::runtime::Builder;
 
 struct OneClientApp {
@@ -141,6 +141,11 @@ impl App for OneClientApp {
 }
 
 fn main() {
+    // Let users choose the data directory explicitly, otherwise use the
+    // platform's standard per-user location.
+    if let Some(path) = std::env::var_os("ELECTRO_LAUNCHER_DATA_DIR") {
+        oneclient_common::paths::set_launcher_dir(PathBuf::from(path));
+    }
     let cli = cli::parse();
 
     let mut builder = Builder::new_multi_thread();

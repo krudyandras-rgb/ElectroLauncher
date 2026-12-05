@@ -631,12 +631,13 @@ impl ChatState {
         let viewing = thread_in_view(visible, tab, self.active, group_id);
         let own = self.owner == Some(sender);
         let conversation = self.conversation(group_id);
+        let special = conversation.is_some_and(|conversation| conversation.special);
         let unknown_group = conversation.is_none();
         let group_name = conversation
             .filter(|conversation| conversation.kind.is_shared())
             .and_then(|conversation| conversation.name.clone());
         let blocked = self.roster.is_blocked(sender);
-        let toast = (!viewing && !own && !blocked).then(|| {
+        let toast = (!viewing && !own && !blocked && !special).then(|| {
             if invited {
                 ChatToast::Invite { group_id, sender }
             } else {
@@ -649,7 +650,7 @@ impl ChatState {
             }
         });
 
-        self.note_activity(group_id, sender, content, !viewing && !own);
+        self.note_activity(group_id, sender, content, !viewing && !own && !special);
 
         Received {
             unknown_group,

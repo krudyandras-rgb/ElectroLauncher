@@ -1,0 +1,29 @@
+{
+  "mods": [
+    {
+      "minecraft": "1.20.1",
+      "file": "ElectroClientBranding-1.20.1-1.0.0.jar",
+      "sha256": "11FD411CF98ABA867755884944AD93F0C117A1ADEE70DF2F8D3D7F964798F962"
+    },
+    {
+      "minecraft": "1.21.1",
+      "file": "ElectroClientBranding-1.21.1-1.0.0.jar",
+      "sha256": "CF937F5FA58805F892720FB11C751A3E80819F6D95D53560F11C360CCB42FCDF"
+    },
+    {
+      "minecraft": "1.21.4",
+      "file": "ElectroClientBranding-1.21.4-1.0.0.jar",
+      "sha256": "61EBD99E365214C76C29539668C4450866D5C567F3382B915079168ADBF24F65"
+    },
+    {
+      "minecraft": "1.21.11",
+      "file": "ElectroClientBranding-1.21.11-1.0.0.jar",
+      "sha256": "3CC6358C798992081352CDC78F8654F913777F8ECA3D6D147CA5CB14835ED128"
+    },
+    {
+      "minecraft": "26.3",
+      "file": "ElectroClientBranding-26.3-1.0.0.jar",
+      "sha256": "5134AC349A0706F2943FCF3EF7611EC1D853A54AD0A6AEDD78FA37AD50B724B0"
+    }
+  ]
+}

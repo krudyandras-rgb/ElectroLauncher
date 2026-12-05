@@ -59,7 +59,7 @@ pub use queries::{
     LeftoversQuery, LogAction, LogContentQuery, MigrationQuery, OnboardingBundlesQuery,
     RefreshAccountKeys, RemoveAccountKeys, ScreenshotAction, SetDefaultAccountKeys, StorageAction,
     StorageActionMutation, StorageReportQuery, TermsQuery, UploadLogKeys, UploadLogMutation,
-    UseDiscardLeftovers, UseLogAction, UseRefreshAccount, UseRemoveAccount, UseScreenshotAction,
+    UseAddOfflineAccount, UseDiscardLeftovers, UseLogAction, UseRefreshAccount, UseRemoveAccount, UseScreenshotAction,
     UseSetDefaultAccount, UseStorageAction, UseUploadLog, VERSIONS_PAGE_SIZE,
     accounts_have_microsoft, available_bundles, bundle_overrides_map, bundles_with_status_items,
     category_list, changelog_entries, changelog_error, changelog_is_loading, cluster_art_url,

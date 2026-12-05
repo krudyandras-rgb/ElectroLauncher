@@ -28,6 +28,13 @@ fn update_prompt(version: &str) -> Prompt<UpdateAnswer> {
 const PROGRESS_STEP: u64 = 256 * 1024;
 
 pub fn spawn_update_check(auto_install: bool, events: EventBus) {
+    // This rebranded fork cannot use the upstream release key or overwrite itself
+    // with an unbranded OneClient build. A separately managed Electro feed can be
+    // added once the project has its own signed release infrastructure.
+    if cfg!(feature = "electro-no-updater") {
+        let _ = (auto_install, events);
+        return;
+    }
     tokio::spawn(async move {
         if let Err(err) = run_check(auto_install, events).await {
             tracing::warn!("update check failed: {err:#}");

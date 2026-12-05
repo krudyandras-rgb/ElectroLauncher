@@ -1,0 +1,10 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "org.electroclient.title.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["MinecraftTitleMixin"],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

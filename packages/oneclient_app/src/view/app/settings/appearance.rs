@@ -40,11 +40,17 @@ impl Component for SettingsAppearance {
             move || v
         });
 
+        let storm_rain = use_state({
+            let v = settings.electro_rain_enabled;
+            move || v
+        });
+
         let mut first = use_state(|| true);
         let persist = dispatch.clone();
         use_side_effect(move || {
             let parallax = *dynamic_bg.read();
             let animations = *animations_on.read();
+            let rain = *storm_rain.read();
             if *first.peek() {
                 first.set(false);
                 return;
@@ -52,6 +58,7 @@ impl Component for SettingsAppearance {
             persist.edit_settings(|settings| {
                 settings.dynamic_background_enabled = parallax;
                 settings.animations_enabled = animations;
+                settings.electro_rain_enabled = rain;
             });
         });
 
@@ -85,7 +92,8 @@ impl Component for SettingsAppearance {
                         dynamic_bg,
                         defaults.dynamic_background_enabled,
                     ))
-                    .child(animations_row(animations_on, defaults.animations_enabled)),
+                    .child(animations_row(animations_on, defaults.animations_enabled))
+                    .child(storm_rain_row(storm_rain, defaults.electro_rain_enabled)),
             )
             .child(
                 rect().padding(Gaps::new(8., 0., 0., 0.)).child(
@@ -459,6 +467,15 @@ fn animations_row(animations_on: State<bool>, default: bool) -> impl IntoElement
     )
 }
 
+fn storm_rain_row(enabled: State<bool>, default: bool) -> impl IntoElement {
+    settings_row(
+        IconType::Play,
+        t("oneclient.settings.appearance.storm_rain.title"),
+        t("oneclient.settings.appearance.storm_rain.description"),
+        resettable(toggle(enabled), enabled, default),
+    )
+}
+
 inventory::submit! {
     SearchItem {
         id: "appearance.accent_color",
@@ -488,6 +505,17 @@ inventory::submit! {
         title: "oneclient.settings.appearance.parallax_background.title",
         description: "oneclient.layout.search.appearance.parallax_background.description",
         keywords: &["background", "parallax", "motion"],
+        route: Route::SettingsAppearance {},
+    }
+}
+
+inventory::submit! {
+    SearchItem {
+        id: "appearance.storm_rain",
+        icon: IconType::Play,
+        title: "oneclient.settings.appearance.storm_rain.title",
+        description: "oneclient.settings.appearance.storm_rain.description",
+        keywords: &["rain", "storm", "thunder", "electric", "weather"],
         route: Route::SettingsAppearance {},
     }
 }

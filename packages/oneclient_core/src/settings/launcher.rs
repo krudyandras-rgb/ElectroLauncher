@@ -49,7 +49,7 @@ pub struct ViewState {
     pub filters: BTreeMap<String, String>,
 }
 
-pub const CURRENT_SETTINGS_VERSION: u32 = 2;
+pub const CURRENT_SETTINGS_VERSION: u32 = 3;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
@@ -69,6 +69,8 @@ pub struct LauncherSettings {
     pub dynamic_background_enabled: bool,
     pub start_maximized: bool,
     pub animations_enabled: bool,
+    pub electro_rain_enabled: bool,
+    pub branding_mod_enabled: bool,
     pub theme: String,
     pub accent_color: Option<String>,
     pub language: Option<String>,
@@ -110,6 +112,7 @@ impl LauncherSettings {
             // dedicated clusters plus one shared cluster may now run together
             self.allow_parallel_running_clusters = true;
         }
+        // Newly added settings use LauncherSettings::default() when absent.
         self.settings_version = CURRENT_SETTINGS_VERSION;
     }
 }
@@ -132,6 +135,8 @@ impl Default for LauncherSettings {
             dynamic_background_enabled: true,
             start_maximized: false,
             animations_enabled: true,
+            electro_rain_enabled: true,
+            branding_mod_enabled: true,
             theme: "dark".to_string(),
             accent_color: None,
             language: None,

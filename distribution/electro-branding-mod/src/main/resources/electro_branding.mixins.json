@@ -1,0 +1,17 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "org.electroclient.branding.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "OneClientWindowTitleMixin",
+    "PolyPlusOnboardingBrandMixin",
+    "PolyPlusMainMenuBrandMixin",
+    "PolyPlusWatermarkBrandMixin",
+    "PolyPlusMenuWidgetsBrandMixin",
+    "PolyPlusMainMenuPerformanceMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

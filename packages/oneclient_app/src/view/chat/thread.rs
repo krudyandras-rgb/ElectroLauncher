@@ -363,32 +363,31 @@ impl Component for ThreadHeader {
             let add = self.on_add_members.clone();
             let rename = self.on_rename.clone();
             let leave = self.on_leave.clone();
-            let options = ContextMenu::new(x, y)
+            let mut options = ContextMenu::new(x, y)
                 .overlay_level(OVERLAY_MAX_LEVEL)
-                .on_close(move |_| menu.set(None))
-                .action(
+                .on_close(move |_| menu.set(None));
+
+            if is_group && !special {
+                options = options.action(
                     IconType::Plus,
                     t("oneclient.chat.groups.add_members"),
                     move |()| add.call(()),
                 );
-
-            if special {
-                options.into_element()
-            } else {
-                options
+                options = options
                     .action(
                         IconType::Pencil01,
                         t("oneclient.chat.groups.rename"),
                         move |()| rename.call(()),
-                    )
-                    .separator()
-                    .danger_action(
-                        IconType::LogOut01,
-                        t("oneclient.chat.groups.leave"),
-                        move |()| leave.call(()),
-                    )
-                    .into_element()
+                    );
             }
+            options
+                .separator()
+                .danger_action(
+                    IconType::LogOut01,
+                    t("oneclient.chat.groups.leave_chat"),
+                    move |()| leave.call(()),
+                )
+                .into_element()
         });
         let counterpart = self.conversation.counterpart(self.own_id);
         let name = use_player_name(counterpart.unwrap_or(self.own_id));
@@ -452,7 +451,7 @@ impl Component for ThreadHeader {
                             .text_overflow(TextOverflow::Ellipsis),
                     ),
             )
-            .maybe_child(is_group.then(|| {
+            .maybe_child(Some(
                 rect()
                     .on_press(move |e: Event<PressEventData>| {
                         if let PressEventData::Mouse(m) = e.data() {
@@ -467,7 +466,7 @@ impl Component for ThreadHeader {
                         tooltip: t("oneclient.chat.groups.options"),
                         on_press: EventHandler::new(|_| {}),
                     })
-            }))
+            ))
             .maybe_child(context)
     }
 }

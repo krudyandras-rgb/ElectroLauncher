@@ -5,6 +5,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use interfrost::api::minecraft::ArgumentType;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
@@ -25,6 +27,8 @@ use crate::state::{LauncherServices, LauncherState};
 use oneclient_auth::MinecraftAccount;
 use oneclient_common::domain::GameLoader;
 use oneclient_common::paths;
+use oneclient_common::domain::ContentType;
+use oneclient_db::models::ClusterKind;
 use oneclient_content::bundles::BUNDLE_APPLY_BUDGET;
 use oneclient_discord::Presence;
 use oneclient_events::{CrashModIssue, CrashRemedy, GroupedProgressSession, LaunchStage};
@@ -101,6 +105,140 @@ fn jvm_args_with(profile_args: Option<&str>, extra: Option<&str>) -> String {
         (args, Some(extra)) => format!("{args} {extra}"),
         (args, None) => args.to_string(),
     }
+}
+
+const ELECTRO_BRANDING_MANIFEST: &[u8] =
+    include_bytes!("../../assets/branding/manifest.json");
+
+#[derive(Debug, Deserialize)]
+struct ElectroBrandingManifest {
+    mods: Vec<ElectroBrandingManifestEntry>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ElectroBrandingManifestEntry {
+    minecraft: String,
+    file: String,
+    sha256: String,
+}
+
+const LEGACY_ELECTRO_BRANDING_JAR: &str = "electro-client-branding-26.3.jar";
+const LEGACY_ELECTRO_BRANDING_SHA256: &str =
+    "DE287FC99DD4DD7509DA896AE7BBFC7753F68F6A6A56481D55FDBA6127EECB3F";
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut output = String::with_capacity(64);
+    for byte in digest {
+        write!(&mut output, "{byte:02x}").expect("writing to a String cannot fail");
+    }
+    output
+}
+
+fn electro_branding_mod_bytes(version: &str) -> Option<&'static [u8]> {
+    match version {
+        "1.20.1" => Some(include_bytes!("../../assets/branding/ElectroClientBranding-1.20.1-1.0.0.jar")),
+        "1.21.1" => Some(include_bytes!("../../assets/branding/ElectroClientBranding-1.21.1-1.0.0.jar")),
+        "1.21.4" => Some(include_bytes!("../../assets/branding/ElectroClientBranding-1.21.4-1.0.0.jar")),
+        "1.21.11" => Some(include_bytes!("../../assets/branding/ElectroClientBranding-1.21.11-1.0.0.jar")),
+        "26.3" => Some(include_bytes!("../../assets/branding/ElectroClientBranding-26.3-1.0.0.jar")),
+        _ => None,
+    }
+}
+
+async fn install_electro_branding_mod(
+    cluster: &Cluster,
+    game_dir: &Path,
+    mods_in_cluster: bool,
+    enabled: bool,
+) -> LauncherResult<()> {
+    if cluster.kind != ClusterKind::OneClient {
+        return Ok(());
+    }
+
+    if !matches!(cluster.mc_loader, GameLoader::Fabric | GameLoader::Quilt) {
+        tracing::debug!(cluster_id = cluster.id, loader = %cluster.mc_loader, "Electro branding mod skipped for unsupported loader");
+        return Ok(());
+    }
+
+    let manifest: ElectroBrandingManifest = serde_json::from_slice(ELECTRO_BRANDING_MANIFEST)
+        .map_err(|error| std::io::Error::other(format!("Invalid bundled Electro branding manifest: {error}")))?;
+    let mods_dir = if mods_in_cluster {
+        paths::cluster_mods_dir(&cluster.folder_name)?
+    } else {
+        game_dir.join(ContentType::Mod.folder_name())
+    };
+
+    let asset = manifest.mods.iter().find(|asset| asset.minecraft == cluster.mc_version);
+    if !enabled || asset.is_none() {
+        remove_electro_branding_mods(&mods_dir, &manifest, None).await?;
+        if asset.is_none() {
+            tracing::info!(cluster_id = cluster.id, minecraft_version = %cluster.mc_version, "no Electro branding mod is available for this Minecraft version");
+        }
+        return Ok(());
+    }
+    let asset = asset.expect("checked above");
+    remove_electro_branding_mods(&mods_dir, &manifest, Some(&asset.file)).await?;
+    let destination = mods_dir.join(&asset.file);
+
+    let Some(mod_bytes) = electro_branding_mod_bytes(&cluster.mc_version) else {
+        tracing::warn!(cluster_id = cluster.id, minecraft_version = %cluster.mc_version, "Electro branding manifest entry has no bundled JAR; skipping");
+        return Ok(());
+    };
+    let bundled_hash = sha256_hex(mod_bytes);
+    if !bundled_hash.eq_ignore_ascii_case(&asset.sha256) {
+        return Err(std::io::Error::other(format!(
+            "Bundled Electro branding mod hash mismatch for Minecraft {}",
+            cluster.mc_version
+        )).into());
+    }
+
+    tokio::fs::create_dir_all(&mods_dir).await?;
+    let already_current = tokio::fs::read(&destination).await.is_ok_and(|current| {
+        sha256_hex(&current).eq_ignore_ascii_case(&asset.sha256)
+    });
+    if !already_current {
+        polyio::write_atomic(&destination, mod_bytes).await?;
+        tracing::info!(cluster_id = cluster.id, minecraft_version = %cluster.mc_version, path = %destination.display(), "installed matching Electro branding mod");
+    }
+    Ok(())
+}
+
+async fn remove_electro_branding_mods(
+    mods_dir: &Path,
+    manifest: &ElectroBrandingManifest,
+    keep: Option<&str>,
+) -> LauncherResult<()> {
+    for asset in &manifest.mods {
+        if keep == Some(asset.file.as_str()) {
+            continue;
+        }
+        let path = mods_dir.join(&asset.file);
+        let current = match tokio::fs::read(&path).await {
+            Ok(current) => current,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error.into()),
+        };
+        let current_hash = sha256_hex(&current);
+        if current_hash.eq_ignore_ascii_case(&asset.sha256) {
+            tokio::fs::remove_file(&path).await?;
+            tracing::info!(path = %path.display(), "removed outdated Electro branding mod");
+        }
+    }
+
+    let legacy_path = mods_dir.join(LEGACY_ELECTRO_BRANDING_JAR);
+    match tokio::fs::read(&legacy_path).await {
+        Ok(current) => {
+            let current_hash = sha256_hex(&current);
+            if current_hash.eq_ignore_ascii_case(LEGACY_ELECTRO_BRANDING_SHA256) {
+                tokio::fs::remove_file(&legacy_path).await?;
+                tracing::info!(path = %legacy_path.display(), "removed legacy Electro branding mod");
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(())
 }
 
 async fn start(
@@ -404,6 +542,9 @@ async fn start(
             tracing::warn!(cluster_id, error = %err, "failed to materialize cluster content");
         }
     }
+
+    let branding_mod_enabled = state.settings.read().branding_mod_enabled;
+    install_electro_branding_mod(&cluster, &cwd, mods_in_cluster, branding_mod_enabled).await?;
 
     if !dedicated {
         crate::game::link_cluster_logs(&cluster, &cwd).await;

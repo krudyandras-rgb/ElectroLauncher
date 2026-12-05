@@ -1,16 +1,18 @@
 use freya::{
     animation::{AnimNum, Ease, OnCreation, use_animation},
     prelude::*,
+    query::MutationStateData,
     router::RouterContext,
 };
 use oneclient_auth::MinecraftAccount;
 
 use crate::{
     Route,
-    components::{Avatar, Button, Icon, IconType, OverlayPopup},
+    components::{Avatar, Button, Icon, IconType, OverlayPopup, TextInput},
     hooks::{
-        SetDefaultAccountKeys, try_accounts, try_default_account, use_account_switcher_open,
-        use_accounts, use_current_account, use_dispatch, use_set_default_account,
+        AddOfflineAccountKeys, SetDefaultAccountKeys, try_accounts, try_default_account,
+        use_account_switcher_open, use_accounts, use_add_offline_account, use_current_account,
+        use_dispatch, use_set_default_account,
     },
     i18n::t,
     theme::{colors, rounded, text_size},
@@ -44,10 +46,19 @@ impl Component for AccountPanel {
     fn render(&self) -> impl IntoElement {
         let accounts_query = use_accounts();
         let current_query = use_current_account();
+        let mut show_offline = use_state(|| false);
+        let mut offline_username = use_state(String::new);
+        let add_offline = use_add_offline_account();
+        let set_default = use_set_default_account();
 
         let default_account = try_default_account(&current_query);
         let default_id = default_account.as_ref().map(|account| account.id);
         let accounts = try_accounts(&accounts_query).unwrap_or_default();
+        let offline_error = match &*add_offline.read().state() {
+            MutationStateData::Settled { res: Err(error), .. } => Some(error.to_string()),
+            _ => None,
+        };
+        let switcher_dispatch = use_dispatch();
 
         let intro = use_animation(|conf| {
             conf.on_creation(OnCreation::Run);
@@ -125,7 +136,19 @@ impl Component for AccountPanel {
             .child(divider())
             .child(rows)
             .child(divider())
-            .child(Footer)
+            .child(Footer {
+                open_offline: show_offline,
+            })
+            .maybe_child(show_offline.read().then(|| {
+                OfflineProfileDialog {
+                    username: offline_username,
+                    error: offline_error,
+                    add_offline,
+                    set_default,
+                    dispatch: switcher_dispatch,
+                    open: show_offline,
+                }
+            }))
     }
 }
 
@@ -264,26 +287,115 @@ impl Component for AccountRow {
     }
 }
 
-#[derive(PartialEq)]
-struct Footer;
+struct Footer {
+    open_offline: State<bool>,
+}
+
+impl PartialEq for Footer {
+    fn eq(&self, _other: &Self) -> bool { true }
+}
 
 impl Component for Footer {
     fn render(&self) -> impl IntoElement {
         let dispatch = use_dispatch();
+        let mut show_offline = self.open_offline;
         let open_accounts = move |_| {
             dispatch.close_account_switcher();
             let _ = RouterContext::get().push(Route::SettingsAccounts {});
         };
 
-        Button::new()
-            .ghost()
-            .small()
-            .on_press(open_accounts)
+        rect()
+            .vertical()
+            .width(Size::fill())
+            .spacing(4.)
             .child(
-                Icon::new(IconType::Users01)
-                    .size(16.)
-                    .color(colors::fg_primary()),
+                Button::new()
+                    .ghost()
+                    .small()
+                    .on_press(move |_| show_offline.set(true))
+                    .text("Add or switch to offline profile"),
             )
-            .text(t("oneclient.components.account_switcher.manage"))
+            .child(
+                Button::new()
+                    .ghost()
+                    .small()
+                    .on_press(open_accounts)
+                    .child(
+                        Icon::new(IconType::Users01)
+                            .size(16.)
+                            .color(colors::fg_primary()),
+                    )
+                    .text(t("oneclient.components.account_switcher.manage")),
+            )
+    }
+}
+
+struct OfflineProfileDialog {
+    username: State<String>,
+    error: Option<String>,
+    add_offline: crate::hooks::UseAddOfflineAccount,
+    set_default: crate::hooks::UseSetDefaultAccount,
+    dispatch: crate::hooks::Actions,
+    open: State<bool>,
+}
+
+impl PartialEq for OfflineProfileDialog {
+    fn eq(&self, _other: &Self) -> bool { true }
+}
+
+impl Component for OfflineProfileDialog {
+    fn render(&self) -> impl IntoElement {
+        let mut open = self.open;
+        let username = self.username;
+        let mut name_for_create = username;
+        let create = self.add_offline.clone();
+        let select = self.set_default.clone();
+        let dispatch = self.dispatch.clone();
+        let on_confirm = move |_| {
+            let username = name_for_create.peek().trim().to_string();
+            if username.is_empty() { return; }
+            let create = create.clone();
+            let select = select.clone();
+            let dispatch = dispatch.clone();
+            spawn_in_window(async move {
+                let result = create.mutate_async(AddOfflineAccountKeys { username }).await;
+                if let MutationStateData::Settled { res: Ok(account), .. } = &*result.state() {
+                    let selected = select.mutate_async(SetDefaultAccountKeys { id: Some(account.id) }).await;
+                    if matches!(&*selected.state(), MutationStateData::Settled { res: Ok(()), .. }) {
+                        open.set(false);
+                        dispatch.close_account_switcher();
+                    }
+                }
+            });
+        };
+        OverlayPopup::new()
+            .on_close(move |()| open.set(false))
+            .child(
+                rect()
+                    .width(Size::window_percent(100.))
+                    .height(Size::window_percent(100.))
+                    .center()
+                    .child(
+                        rect()
+                            .vertical()
+                            .width(Size::px(380.))
+                            .max_width(Size::window_percent(90.))
+                            .spacing(16.)
+                            .padding(Gaps::new_all(20.))
+                            .corner_radius(rounded(16.))
+                            .background(colors::page_elevated())
+                            .border(Border::new().fill(colors::component_border()).width(1.))
+                            .child(label().text("Offline profile").font_size(text_size(18.)).color(colors::fg_primary()))
+                            .child(label().text("Choose a username for offline single-player and servers that allow offline accounts.").font_size(text_size(12.)).color(colors::fg_secondary()))
+                            .child(TextInput::new(username).placeholder("Username"))
+                            .maybe_child(self.error.clone().map(|error| label().text(error).font_size(text_size(12.)).color(colors::danger())))
+                            .child(
+                                rect().horizontal().main_align(Alignment::End).spacing(8.)
+                                    .child(Button::new().ghost().on_press(move |_| open.set(false)).text(t("oneclient.common.cancel")))
+                                    .child(Button::new().primary().on_press(on_confirm).text("Use offline profile")),
+                            ),
+                    ),
+            )
+            .into_element()
     }
 }

@@ -64,6 +64,11 @@ impl Component for SettingsLauncher {
             move || v
         });
 
+        let branding_mod = use_state({
+            let v = settings.branding_mod_enabled;
+            move || v
+        });
+
         let mut first = use_state(|| true);
         use_side_effect(move || {
             let discord = *discord_rpc.read();
@@ -73,6 +78,7 @@ impl Component for SettingsLauncher {
             let tray = *show_tray_icon.read();
             let behaviour = *launch_behaviour.read();
             let game_log = *open_game_log.read();
+            let branding = *branding_mod.read();
             if *first.peek() {
                 first.set(false);
                 return;
@@ -85,6 +91,7 @@ impl Component for SettingsLauncher {
                 next.show_tray_icon = tray;
                 next.launch_behaviour = behaviour;
                 next.open_game_log_on_launch = game_log;
+                next.branding_mod_enabled = branding;
             });
         });
 
@@ -159,6 +166,16 @@ impl Component for SettingsLauncher {
                     toggle(open_game_log),
                     open_game_log,
                     defaults.open_game_log_on_launch,
+                ),
+            ))
+            .child(settings_row(
+                IconType::Terminal,
+                t("electro.settings.branding_mod.title"),
+                t("electro.settings.branding_mod.description"),
+                resettable(
+                    toggle(branding_mod),
+                    branding_mod,
+                    defaults.branding_mod_enabled,
                 ),
             ))
             .child(settings_row(
@@ -257,6 +274,14 @@ impl Component for DataFolder {
                 data_dir.clone(),
                 row_actions(PathBuf::from(data_dir), buttons),
             ));
+
+        section = section.child(
+            label()
+                .text(t("oneclient.settings.launcher.data_folder.description"))
+                .font_size(text_size(12.))
+                .max_lines(3)
+                .color(colors::fg_secondary()),
+        );
 
         if let Some(message) = error.read().clone() {
             section = section.child(note(message, colors::danger()));

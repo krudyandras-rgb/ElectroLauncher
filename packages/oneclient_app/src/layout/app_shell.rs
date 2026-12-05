@@ -1,6 +1,6 @@
 use bytes::Bytes;
 use freya::animation::*;
-use freya::engine::prelude::{Paint, SamplingOptions, SkData, SkImage, SkRect};
+use freya::engine::prelude::{Paint, PaintStyle, SamplingOptions, SkColor, SkData, SkImage, SkRect};
 use freya::prelude::*;
 use freya::query::QueryStateData;
 use freya::router::*;
@@ -58,6 +58,7 @@ impl Component for AppShell {
         use_mclogs_feedback(use_upload_log());
 
         let dispatch = use_dispatch();
+        let storm_rain_enabled = use_settings_snapshot().settings.electro_rain_enabled;
         if let Some(account) = settled_or_loading(&use_current_account()) {
             dispatch.sync_chat_owner(account.as_ref());
         }
@@ -108,6 +109,9 @@ impl Component for AppShell {
                     .height(Size::fill())
                     .child(AnimatedRouter::<Route>::new(AnimatedAppOutlet)),
             )
+            .child(ElectroRainLayer {
+                enabled: storm_rain_enabled,
+            })
             .child(FileDropOverlay {
                 hovering: drop_hovering,
                 pending: drop_pending,
@@ -123,6 +127,97 @@ impl Component for AppShell {
                     .filter(|_| game.error.is_none())
                     .map(|crash| CrashDialog { crash }.into_element()),
             )
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct ElectroRainLayer {
+    enabled: bool,
+}
+
+impl Component for ElectroRainLayer {
+    fn render(&self) -> impl IntoElement {
+        let animations_enabled = use_settings_snapshot().settings.animations_enabled;
+        let enabled = self.enabled && animations_enabled;
+        let mut frame_task = use_state(|| None::<OwnedTaskHandle>);
+        use_side_effect_with_deps(&enabled, move |enabled| {
+            if *enabled {
+                let task = spawn(async move {
+                    let window = Platform::get().current_window();
+                    loop {
+                        window.request_redraw();
+                        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                    }
+                });
+                frame_task.set(Some(task.owned()));
+            } else {
+                frame_task.set(None);
+            }
+        });
+
+        let started = use_hook(std::time::Instant::now);
+        if !enabled {
+            return rect().into_element();
+        }
+
+        let render = RenderCallback::new(move |ctx: &mut FillRenderContext| {
+            let RenderTarget::Background { canvas, .. } = &ctx.target else {
+                return;
+            };
+            let (width, height) = (ctx.size.width, ctx.size.height);
+            if width <= 0. || height <= 0. {
+                return;
+            }
+
+            let seconds = started.elapsed().as_secs_f32();
+            let accent = colors::brand();
+            for index in 0..128_u32 {
+                let seed = index
+                    .wrapping_mul(747_796_405)
+                    .wrapping_add(2_891_336_453);
+                let x = (seed % 100_003) as f32 / 100_003. * width;
+                let speed = 150. + ((seed >> 8) % 220) as f32;
+                let offset = ((seed >> 16) % 100_003) as f32 / 100_003. * height;
+                let y = (offset + seconds * speed) % (height + 34.) - 18.;
+                let length = 18. + ((seed >> 24) % 26) as f32;
+                let alpha = 82 + ((seed >> 19) % 86) as u8;
+
+                let mut paint = Paint::default();
+                paint.set_anti_alias(true);
+                paint.set_style(PaintStyle::Stroke);
+                paint.set_stroke_width(if index % 5 == 0 { 1.6 } else { 1.1 });
+                paint.set_color(SkColor::from(accent.with_a(alpha)));
+                canvas.draw_line((x, y), (x - 1.5, y + length), &paint);
+            }
+
+            let strike = (seconds + 14.0) % 17.0;
+            if strike < 0.12 {
+                let x = width * 0.72;
+                let mut bolt = Paint::default();
+                bolt.set_anti_alias(true);
+                bolt.set_style(PaintStyle::Stroke);
+                bolt.set_stroke_width(2.2);
+                bolt.set_color(SkColor::from(accent.with_a(145)));
+                let points = [
+                    (x, 0.),
+                    (x - 16., height * 0.055),
+                    (x + 5., height * 0.075),
+                    (x - 23., height * 0.16),
+                ];
+                for pair in points.windows(2) {
+                    canvas.draw_line(pair[0], pair[1], &bolt);
+                }
+            }
+        });
+
+        rect()
+            .width(Size::fill())
+            .height(Size::fill())
+            .position(Position::new_absolute())
+            .layer(Layer::OverlayLevel(1))
+            .interactive(false)
+            .background(render)
+            .into_element()
     }
 }
 

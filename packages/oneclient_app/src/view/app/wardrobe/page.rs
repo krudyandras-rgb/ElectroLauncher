@@ -224,7 +224,11 @@ impl WardrobeData {
         self.plus
             .iter()
             .flat_map(|plus| plus.cosmetics.iter())
-            .filter(|group| group.kind == kind && self.matches(&group.name))
+            .filter(|group| {
+                group.kind == kind
+                    && !is_hidden_cosmetic_name(&group.name)
+                    && self.matches(&group.name)
+            })
             .collect()
     }
 
@@ -242,13 +246,14 @@ impl WardrobeData {
         self.plus
             .iter()
             .flat_map(|plus| plus.cosmetics.iter())
-            .find(|group| group.id == id)
+            .find(|group| group.id == id && !is_hidden_cosmetic_name(&group.name))
     }
 
     pub fn variant(&self, id: i32) -> Option<(&CosmeticGroup, &CosmeticVariant)> {
         self.plus
             .iter()
             .flat_map(|plus| plus.cosmetics.iter())
+            .filter(|group| !is_hidden_cosmetic_name(&group.name))
             .find_map(|group| {
                 group
                     .variants
@@ -314,7 +319,11 @@ impl WardrobeData {
             .map(|store| store.of_type(kind).to_vec())
             .unwrap_or_default()
             .into_iter()
-            .filter(|item| !self.fully_owned(item) && self.matches(&item.name))
+            .filter(|item| {
+                !is_hidden_cosmetic_name(&item.name)
+                    && !self.fully_owned(item)
+                    && self.matches(&item.name)
+            })
             .collect();
         self.sorted(items)
     }
@@ -339,7 +348,10 @@ impl WardrobeData {
     }
 
     pub fn store_item(&self, id: i32) -> Option<&StoreItem> {
-        self.store.as_ref().and_then(|store| store.find(id))
+        self.store
+            .as_ref()
+            .and_then(|store| store.find(id))
+            .filter(|item| !is_hidden_cosmetic_name(&item.name))
     }
 
     pub fn bundle(&self, id: i32) -> Option<&BundleInfo> {
@@ -468,6 +480,10 @@ impl WardrobeData {
     }
 }
 
+fn is_hidden_cosmetic_name(name: &str) -> bool {
+    name.to_lowercase().contains("pride")
+}
+
 pub(super) fn type_label(kind: CosmeticType) -> &'static str {
     match kind {
         CosmeticType::Emote => t("oneclient.wardrobe.type.emote"),
@@ -513,48 +529,74 @@ pub(super) fn is_new(created_at: &str) -> bool {
     })
 }
 
+fn model_thumbnail(
+    data: &WardrobeData,
+    cape: Option<CapeSource>,
+    try_on: Option<(BodySlot, String)>,
+    emote: Option<String>,
+    yaw: f32,
+    zoom: f32,
+    interactive: bool,
+) -> Element {
+    let skin = data.look.as_ref().and_then(active_skin).map(|skin| {
+        (
+            skin.url.clone(),
+            skin.variant == oneclient_mc::SkinVariant::Slim,
+        )
+    });
+    LookThumb {
+        uuid: data.uuid.clone(),
+        skin,
+        cape,
+        cosmetics: data.look_cosmetics(&data.equipped(), try_on),
+        emote,
+        particle_color: data.particle_color(),
+        yaw,
+        zoom,
+        interactive,
+    }
+    .into_element()
+}
+
 pub(super) fn shop_thumbnail(
     data: &WardrobeData,
     item: &StoreItem,
     variant: &StoreVariant,
     interactive: bool,
 ) -> Element {
-    if item.kind == CosmeticType::Cape
-        && let Some(asset) = variant.asset_id.or(item.asset_id)
-    {
-        return LookThumb {
-            uuid: data.uuid.clone(),
-            skin: None,
-            cape: Some(CapeSource::Plus(api::asset_url(asset))),
-            cosmetics: Vec::new(),
-            emote: None,
-            particle_color: None,
-            yaw: BACK_YAW,
-            zoom: if interactive { 1.0 } else { CAPE_ZOOM },
-            interactive,
-        }
-        .into_element();
-    }
-    if interactive && let Some(asset) = variant.asset_id.or(item.asset_id) {
+    if let Some(asset) = variant.asset_id.or(item.asset_id) {
         let url = api::asset_url(asset);
-        let emote = item.kind == CosmeticType::Emote;
-        let try_on = item.kind.default_slot().map(|slot| (slot, url.clone()));
-        return LookThumb {
-            uuid: data.uuid.clone(),
-            skin: None,
-            cape: data.current_cape(),
-            cosmetics: data.look_cosmetics(&data.equipped(), try_on),
-            emote: emote.then_some(url),
-            particle_color: data.particle_color(),
-            yaw: if BACK_VIEW_TYPES.contains(&item.kind) {
+        let is_cape = item.kind == CosmeticType::Cape;
+        let is_emote = item.kind == CosmeticType::Emote;
+        let cape = if is_cape {
+            Some(CapeSource::Plus(url.clone()))
+        } else {
+            data.current_cape()
+        };
+        let try_on = item
+            .kind
+            .default_slot()
+            .filter(|slot| *slot != BodySlot::Cape)
+            .map(|slot| (slot, url.clone()));
+        return model_thumbnail(
+            data,
+            cape,
+            try_on,
+            is_emote.then_some(url),
+            if BACK_VIEW_TYPES.contains(&item.kind) {
                 BACK_YAW
             } else {
                 FRONT_YAW
             },
-            zoom: 1.0,
+            if is_cape {
+                CAPE_ZOOM
+            } else if interactive {
+                1.0
+            } else {
+                0.82
+            },
             interactive,
-        }
-        .into_element();
+        );
     }
     CoverThumb {
         url: variant
@@ -1737,12 +1779,16 @@ fn featured_content(ctx: &GridCtx) -> Vec<Block> {
         let popular: Vec<&StoreItem> = store
             .popular
             .iter()
-            .filter(|item| data.matches(&item.name))
+            .filter(|item| {
+                !is_hidden_cosmetic_name(&item.name) && data.matches(&item.name)
+            })
             .collect();
         let newest: Vec<&StoreItem> = store
             .newest
             .iter()
-            .filter(|item| data.matches(&item.name))
+            .filter(|item| {
+                !is_hidden_cosmetic_name(&item.name) && data.matches(&item.name)
+            })
             .collect();
         let bundles: Vec<&BundleInfo> = store
             .bundles
@@ -2063,22 +2109,41 @@ fn owned_card(ctx: &GridCtx, group: &CosmeticGroup) -> Element {
     let on_equip = ctx.equip(toggle);
 
     let thumbnail = match variant {
-        Some(variant) if group.kind == CosmeticType::Cape => LookThumb {
-            uuid: data.uuid.clone(),
-            skin: None,
-            cape: variant.url.clone().map(CapeSource::Plus),
-            cosmetics: Vec::new(),
-            emote: None,
-            particle_color: None,
-            yaw: BACK_YAW,
-            zoom: CAPE_ZOOM,
-            interactive: false,
+        Some(variant) if group.kind == CosmeticType::Cape => model_thumbnail(
+            data,
+            variant.url.clone().map(CapeSource::Plus),
+            None,
+            None,
+            BACK_YAW,
+            CAPE_ZOOM,
+            false,
+        ),
+        Some(variant) => {
+            let resolved = group.variant_for_skin(variant.id, data.slim);
+            let try_on = equip_slot(group, variant).and_then(|slot| {
+                Some((slot, data.variant(resolved)?.1.url.clone()?))
+            });
+            if let Some(try_on) = try_on {
+                model_thumbnail(
+                    data,
+                    data.current_cape(),
+                    Some(try_on),
+                    None,
+                    if BACK_VIEW_TYPES.contains(&group.kind) {
+                        BACK_YAW
+                    } else {
+                        FRONT_YAW
+                    },
+                    0.82,
+                    false,
+                )
+            } else {
+                CoverThumb {
+                    url: data.variant_cover(variant),
+                }
+                .into_element()
+            }
         }
-        .into_element(),
-        Some(variant) => CoverThumb {
-            url: data.variant_cover(variant),
-        }
-        .into_element(),
         None => CoverThumb { url: None }.into_element(),
     };
 

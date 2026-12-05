@@ -4,3 +4,15 @@
 OneLauncher.iml
 
 /packages/oneclient_app/icons/generated/
+
+# Local compilation, Gradle and release artifacts. These are generated from source.
+/build/
+/.cache/
+/.gradle/
+/distribution/electro-branding-mod/**/.gradle/
+/distribution/electro-branding-mod/**/build/
+/distribution/electro-branding-mod/**/run/
+/packages/oneclient_core/assets/branding/*.jar
+/packages/oneclient_core/assets/electro-client-branding-*.jar
+/distribution/electro-installer/payload/
+/distribution/electro-installer/release/

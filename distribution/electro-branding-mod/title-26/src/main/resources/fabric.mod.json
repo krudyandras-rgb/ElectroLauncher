@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "electro_title",
+  "version": "1.0.0",
+  "name": "Electro Launcher Branding",
+  "description": "Changes the Minecraft window title and optionally rebrands PolyPlus client screens when their target classes exist.",
+  "environment": "client",
+  "mixins": ["electro_title.mixins.json", "electro_polyplus.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~26.3"
+  }
+}

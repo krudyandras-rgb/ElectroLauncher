@@ -1,14 +1,14 @@
 {
-  "name": "PolyGlass Dark",
+  "name": "Electro Storm Dark",
   "colors": {
     "light": false,
-    "page": "#11171C",
-    "page_elevated": "#151C22",
-    "card": "#1A2229",
-    "component": "#1A2229",
-    "border": "#FFFFFF1A",
-    "text": "#D5DBFF",
-    "text_secondary": "#757883",
-    "accent": "#2B4BFF"
+    "page": "#090F1B",
+    "page_elevated": "#0E1726",
+    "card": "#111D2E",
+    "component": "#142238",
+    "border": "#86C9FF26",
+    "text": "#E8F3FF",
+    "text_secondary": "#91A8C3",
+    "accent": "#46DFFF"
   }
 }

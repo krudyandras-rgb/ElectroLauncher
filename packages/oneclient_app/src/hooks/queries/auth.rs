@@ -211,6 +211,8 @@ impl MutationCapability for AddMicrosoftAccountMutation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct AddOfflineAccountMutation;
 
+pub type UseAddOfflineAccount = UseMutation<AddOfflineAccountMutation>;
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AddOfflineAccountKeys {
     pub username: String,

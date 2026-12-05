@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "electro_branding",
+  "version": "1.0.0",
+  "name": "Electro Client Branding",
+  "description": "Applies Electro Client branding to the supported PolyPlus client screens.",
+  "environment": "client",
+  "mixins": ["electro_branding.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~26.3",
+    "polyplus": ">=2.3.0"
+  }
+}

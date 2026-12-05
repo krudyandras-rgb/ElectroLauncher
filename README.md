@@ -1,107 +1,27 @@
-<div align="center">
+# Electro Launcher
 
-<img src=".github/media/RepoBanner.png" alt="Repository Banner" />
+Electro Launcher is a Windows-first branded fork of [Polyfrost OneLauncher / OneClient](https://github.com/Polyfrost/OneLauncher), built from upstream commit `1a566f0ad8638dacdceeaee8d0651fc20edcfa9c` (2026-11-21).
 
-# OneClient  |  OneLauncher
-The monorepo containing the code for OneLauncher, OneClient, and their core backend.
+It reuses the upstream launcher engine and its existing screens and workflows for Minecraft instances, Microsoft accounts, supported mod loaders, Java runtimes, Modrinth and CurseForge content, imports/exports, game settings, logs, skins, and Poly+ integrations. It includes the existing mod migration tools: copy browser-installed mods, resource packs, and shaders between compatible instances, and carry compatible packages across Minecraft versions when matching builds are available.
 
-OneClient is a Minecraft client featuring fully 100% open-source components, offering many packaged and pre-configured mods in one click.
+Electro-specific changes include an Electro Storm dark theme and optional rain overlay enabled by default, an offline-profile setup path, disabled upstream self-updates, a Polyfrost attribution in setup, quiet notifications for the special owner conversation, a leave action on direct and group chats, and hiding Pride-named cosmetics from the wardrobe. Offline profiles use local names and UUIDs and do not authenticate with Microsoft; users can add Microsoft sign-in later from Accounts. Cosmetic cards use the 3D player model renderer to preview catalog items on the signed-in player's skin where the service provides a compatible asset. The special conversation remains accessible in chat history; hiding a cosmetic does not change the Poly+ account's stored ownership or equipped data. Upstream code and notices are preserved; this modified work is GPL-3.0-only. See `LICENSE`, `ATTRIBUTION.md`, and `UPSTREAM-README.md`.
 
-</div>
+## Build on Windows
 
-## Installing
+Use Windows 10/11 x64, Rust 1.100.0, Visual Studio Build Tools with the C++ workload and Windows SDK, Java 17, 21 and 25, Gradle 9.8.2, and an internet connection. From an x64 Visual Studio developer PowerShell, run:
 
-You can install the latest release of OneClient from our website: [https://polyfrost.org/projects/oneclient](https://polyfrost.org/projects/oneclient)
-as well as our [GitHub releases](https://github.com/Polyfrost/OneLauncher/releases/latest).
-
-| Windows (x86_64) | macOS (Intel & Apple Silicon) | Linux (x86_64)                                          |
-|------------------|-------------------------------|---------------------------------------------------------|
-| Installer 🔄      | DMG 🔄                        | AppImage 🔄                                             |
-|                  | App Bundle 🔄                 | DEB                                                     |
-|                  |                               | RPM                                                     |
-|                  |                               | *[RPM (COPR)](https://copr.fedorainfracloud.org/coprs/polyfrost/OneClient/) 🔄 |
-|                  |                               | [AUR](https://aur.archlinux.org/packages/oneclient-bin)|
-|                  |                               | Flatpak|
-
-> 🔄 = Has support for autoupdating built-in
-
-<details>
-
-<summary><h3>Flatpak Installation</h3></summary>
-
-1. First, navigate to the folder the .flatpak was downloaded in (example: Downloads)
-```
-cd Downloads
-```
-2. Then you can install the package: (change filename with the one you downloaded)
-```
-flatpak install ./OneClient_2.10.2_linux_x86_64.flatpak 
-```
-</details>
-<details>
-
-<summary><h3>COPR Installation</h3></summary>
-
-On supported distributions (RHEL, Fedora, etc.), you can make use of the Fedora COPR instead of using the AppImage or manually installing the RPM file.
-1. First you have to enable the repository:
-```
-sudo dnf copr enable polyfrost/OneClient
-```
-2. Then you can install the package:
-```
-sudo dnf install oneclient-bin
+```powershell
+.\distribution\electro-branding\build-windows.ps1
 ```
 
-</details>
+The optimized executable and installer are written under the ignored `build/release` folder. Build caches are kept under the checkout so they remain on the same drive. The executable uses an optimized profile without full LTO to keep peak build memory reasonable. `distribution/electro-branding/generate-icons.ps1` regenerates the Windows and PNG icons. Electro’s Minecraft branding JARs are generated from their Java source before the launcher build; generated JARs are not committed.
 
-## Contributing
+The app stores settings, account data, instances, game files, Java runtimes and caches in the platform’s per-user data folder. Set `ELECTRO_LAUNCHER_DATA_DIR` before launch to choose another folder. The in-app storage settings can also move the data folder.
 
-We welcome contributions! Please read our [contributing guidelines](CONTRIBUTING.md) before getting started.
+## Integrations and limits
 
+The launcher still calls the upstream Polyfrost metadata, translation, and Poly+ services for features that depend on them. It does not create a separate cape service or Fabric cape mod. Poly+ capes are the upstream service's feature and require its account/service. Electro Launcher update checks are disabled so the upstream signing key cannot replace this branded fork with an upstream build; a separate signed updater needs an Electro-owned release endpoint and key.
 
-### Requirements
+CurseForge API requests require a user-provided CurseForge API key in Settings; this fork does not include upstream credentials. Crash reporting is enabled by default after consent and can be disabled in Settings; reports are sent to the upstream Sentry endpoint and exclude default PII. The launcher connects to Microsoft/Xbox for sign-in, Mojang for game files, Modrinth and CurseForge for content when requested, and Polyfrost metadata/Poly+ services for upstream features. Discord presence is optional. Review each service’s own privacy terms before use.
 
-The project targets **Rust 1.97** or later. You can install Rust via [rustup](https://rustup.rs/).
-
-
-### Building & Running
-
-```sh
-# Run the app
-cargo run -p oneclient_app
-
-# Build a release binary
-cargo build -p oneclient_app --release
-```
-
-
-### Packaging / Releasing
-
-Installers are produced with [**cargo-packager**](https://github.com/crabnebula-dev/cargo-packager)
-(the standalone bundler spun out of the Tauri bundler). Config lives in
-[`packages/oneclient_app/Cargo.toml`](./packages/oneclient_app/Cargo.toml) under
-`[package.metadata.packager]`.
-
-```sh
-cargo install cargo-packager --locked
-
-# Build the binary, then bundle it for the current OS:
-cargo build --release -p oneclient_app
-cargo packager --release -p oneclient_app --formats <targets>
-#   Windows: nsis      macOS: app,dmg      Linux: deb,appimage
-```
-
-
-### Versioning
-
-The workspace shares a single version, defined in the root [`Cargo.toml`](./Cargo.toml) under `[workspace.package]`.
-
-Versions and release notes come from [Knope](https://knope.tech) change files in [`.changeset/`](./.changeset).
-Add one per user-facing change with `knope document-change` (installed via `cargo install knope`). The
-`OneClient Release Build` workflow consumes them, bumps the version, writes [`CHANGELOG.md`](./CHANGELOG.md),
-and uses the new entry as the GitHub release body, which is what the launcher's changelog page shows.
-
-
-## Code signing
-
-This program uses free code signing provided by [SignPath.io](https://signpath.io?utm_source=foundation&utm_medium=github&utm_campaign=0install), and a certificate by the [SignPath Foundation](https://signpath.org?utm_source=foundation&utm_medium=github&utm_campaign=0install). We thank them very much to their contributions to OSS software!
+This is an unofficial fan-made fork and is not affiliated with Polyfrost, Mojang or Microsoft. Microsoft sign-in requires a valid Microsoft account with Minecraft: Java Edition entitlement. Minecraft itself is downloaded from Mojang. **Code signing policy:** see [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).

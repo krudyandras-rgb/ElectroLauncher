@@ -16,7 +16,7 @@ license = "GPL-3.0-only"
 readme = "README.md"
 repository = "https://github.com/Polyfrost/OneLauncher"
 rust-version = "1.97"
-version = "2.11.0"
+version = "0.1.3"
 
 [workspace.dependencies]
 # core
@@ -204,3 +204,11 @@ codegen-units = 16
 debug = true
 lto = false
 strip = false
+
+# Optimized Windows build that avoids the very high RAM cost of full LTO.
+[profile.electro-release]
+inherits = "release"
+lto = false
+codegen-units = 16
+debug = false
+strip = true

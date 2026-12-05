@@ -1,0 +1,203 @@
+name: Electro Windows build and release
+
+on:
+  pull_request:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-sign:
+    runs-on: windows-2022
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+            25
+
+      - name: Select Java 21 for Gradle
+        shell: pwsh
+        run: |
+          if (-not $env:JAVA_HOME_21_X64) { throw 'Java 21 was not installed.' }
+          "JAVA_HOME=$env:JAVA_HOME_21_X64" >> $env:GITHUB_ENV
+          "$env:JAVA_HOME_21_X64\bin" >> $env:GITHUB_PATH
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.8.2'
+          cache-disabled: true
+
+      - name: Set up Rust
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup default 1.100.0
+          rustup target add x86_64-pc-windows-msvc
+
+      - name: Prepare the Visual Studio build environment
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'Visual Studio C++ Build Tools were not found.' }
+          $devcmd = Join-Path $vs 'Common7\Tools\VsDevCmd.bat'
+          $lines = & cmd.exe /c "call `"$devcmd`" -arch=x64 -host_arch=x64 >nul && set"
+          foreach ($line in $lines) {
+            if ($line -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process') }
+          }
+          if (-not $env:VCToolsRedistDir) { throw 'The Visual C++ redistributable path was not initialized.' }
+
+      - name: Install Inno Setup 7.1.1
+        shell: pwsh
+        run: choco install innosetup --version=7.1.1 --yes --no-progress
+
+      - name: Build from source
+        shell: pwsh
+        run: .\distribution\electro-installer\build-release.ps1
+
+      - name: Record unsigned build hashes
+        id: version
+        shell: pwsh
+        run: |
+          $cargo = Get-Content Cargo.toml -Raw
+          $version = [regex]::Match($cargo, '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
+          if (-not $version) { throw 'Could not determine the Cargo version.' }
+          if ($env:GITHUB_REF -like 'refs/tags/*' -and $env:GITHUB_REF_NAME -ne "v$version") { throw "Release tag $env:GITHUB_REF_NAME does not match Cargo version v$version." }
+          $release = 'build/release'
+          Get-ChildItem $release -File | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          } | Set-Content -Encoding ascii (Join-Path $release 'SHA256SUMS-unsigned.txt')
+          "value=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Upload unsigned launcher for signing
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: upload-app
+        uses: actions/upload-artifact@v7
+        with:
+          name: electro-app-unsigned
+          path: build/release/ElectroLauncher.exe
+          if-no-files-found: error
+
+      - name: Request verified launcher signing
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: sign-app
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: electro-launcher
+          signing-policy-slug: release
+          artifact-configuration-slug: electro-launcher-app
+          github-artifact-id: ${{ steps.upload-app.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: build/signed-app
+          parameters: |
+            version: "${{ steps.version.outputs.value }}"
+
+      - name: Verify signed launcher output
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'build/signed-app/ElectroLauncher.exe')) { throw 'SignPath did not return ElectroLauncher.exe.' }
+
+      - name: Build installers containing the signed launcher
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: .\distribution\electro-installer\build-installer.ps1 -AppExe 'build/signed-app/ElectroLauncher.exe' -Version '${{ steps.version.outputs.value }}'
+
+      - name: Upload unsigned installers for signing
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: upload-installers
+        uses: actions/upload-artifact@v7
+        with:
+          name: electro-installers-unsigned
+          path: |
+            build/release/ElectroLauncherSetup.exe
+            build/release/ElectroLauncherUpdate.exe
+          if-no-files-found: error
+
+      - name: Request verified installer signing
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: sign-installers
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: electro-launcher
+          signing-policy-slug: release
+          artifact-configuration-slug: electro-launcher-installers
+          github-artifact-id: ${{ steps.upload-installers.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: build/signed-installers
+          parameters: |
+            version: "${{ steps.version.outputs.value }}"
+
+      - name: Assemble signed release files and checksums
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $release = 'build/signed-release'
+          New-Item -ItemType Directory -Force -Path $release | Out-Null
+          Copy-Item 'build/signed-app/ElectroLauncher.exe' $release
+          Copy-Item 'build/signed-installers/ElectroLauncherSetup.exe' $release
+          Copy-Item 'build/signed-installers/ElectroLauncherUpdate.exe' $release
+          Get-ChildItem $release -File | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          } | Set-Content -Encoding ascii (Join-Path $release 'SHA256SUMS.txt')
+
+      - name: Upload unsigned build for review builds
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: electro-unsigned-windows-build
+          path: |
+            build/release/ElectroLauncher.exe
+            build/release/ElectroLauncherSetup.exe
+            build/release/ElectroLauncherUpdate.exe
+            build/release/SHA256SUMS-unsigned.txt
+          if-no-files-found: error
+
+      - name: Upload signed release files
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v7
+        with:
+          name: electro-signed-release
+          path: build/signed-release/*
+          if-no-files-found: error
+
+  publish:
+    needs: build-and-sign
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - name: Download signed release files
+        uses: actions/download-artifact@v7
+        with:
+          name: electro-signed-release
+          path: build/signed-release
+
+      - name: Publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $policy = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/${{ github.ref_name }}/CODE_SIGNING_POLICY.md"
+          gh release create '${{ github.ref_name }}' build/signed-release/* --verify-tag --title 'Electro Launcher ${{ github.ref_name }}' --notes "Code signing policy: $policy"

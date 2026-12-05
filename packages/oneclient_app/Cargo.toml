@@ -12,6 +12,7 @@ authors = { workspace = true }
 
 [features]
 default = []
+electro-no-updater = []
 
 [dependencies]
 oneclient_auth.workspace = true
@@ -97,13 +98,13 @@ windows = { version = "=0.62.2", features = [
 winresource = "=0.1.31"
 
 [package.metadata.packager]
-product-name = "OneClient"
-identifier = "org.polyfrost.OneClient"
+product-name = "Electro Launcher"
+identifier = "org.electrolauncher.app"
 category = "Game"
-publisher = "Polyfrost Inc."
-copyright = "© 2026 Polyfrost Inc."
-homepage = "https://polyfrost.org/projects/oneclient"
-long-description = "Next-generation open source Minecraft launcher"
+publisher = "Electro Launcher contributors"
+copyright = "© 2026 Polyfrost Inc. and Electro Launcher contributors"
+homepage = "https://github.com/Polyfrost/OneLauncher"
+long-description = "Electro Launcher, a GPL-3.0 fork of the OneClient launcher"
 formats = ["nsis", "app", "dmg", "deb", "appimage"]
 binaries = [{ path = "oneclient_app", main = true }]
 icons = [

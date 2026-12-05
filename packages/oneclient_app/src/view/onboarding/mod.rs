@@ -199,11 +199,10 @@ pub(crate) fn onboarding_nav_action(
         .child(
             Button::new()
                 .primary()
-                .width(Size::px(140.))
+                .width(Size::px(180.))
                 .enabled(next_enabled)
                 .on_press(move |_| on_next(()))
-                .text(next_label.to_string())
-                .child(Icon::new(IconType::ArrowRight).size(16.)),
+                .text(next_label.to_string()),
         )
         .into_element()
 }
