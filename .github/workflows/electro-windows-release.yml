@@ -61,9 +61,19 @@ jobs:
           }
           if (-not $env:VCToolsRedistDir) { throw 'The Visual C++ redistributable path was not initialized.' }
 
-      - name: Install Inno Setup 7.1.1
+      - name: Install Inno Setup 7.1.1 from the publisher
         shell: pwsh
-        run: choco install innosetup --version=7.1.1 --yes --no-progress
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'innosetup-7.1.1-x64.exe'
+          Invoke-WebRequest 'https://files.jrsoftware.org/is/7/innosetup-7.1.1-x64.exe' -OutFile $installer
+          $signature = Get-AuthenticodeSignature -FilePath $installer
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notlike '*Pyrsys B.V.*') {
+            throw "Inno Setup publisher signature validation failed: $($signature.Status), $($signature.SignerCertificate.Subject)"
+          }
+          $installDir = Join-Path $env:ProgramFiles 'Inno Setup 7'
+          $process = Start-Process -FilePath $installer -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$installDir") -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Inno Setup installer exited with code $($process.ExitCode)." }
+          if (-not (Test-Path (Join-Path $installDir 'ISCC.exe'))) { throw 'Inno Setup compiler was not installed.' }
 
       - name: Build from source
         shell: pwsh

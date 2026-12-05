@@ -30,7 +30,7 @@ if (-not $isccPath) {
         if (Test-Path -LiteralPath $candidate) { $isccPath = $candidate; break }
     }
 }
-if (-not $isccPath) { throw 'Inno Setup 7.1.1 is required.' }
+if (-not $isccPath) { throw 'Inno Setup 7.1.1 is required. Install the publisher-signed release from jrsoftware.org.' }
 
 $runtimeRoot = $env:VCToolsRedistDir
 if (-not $runtimeRoot -or -not (Test-Path $runtimeRoot)) { throw 'Run this script from an x64 Visual Studio developer PowerShell so VCToolsRedistDir is set.' }
